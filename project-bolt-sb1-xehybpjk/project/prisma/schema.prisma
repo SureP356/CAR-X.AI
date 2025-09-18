@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  role          UserRole  @default(FREE)
+  stripeCustomerId String? @unique
+  subscriptionId String?
+  subscriptionActive Boolean @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  accounts      Account[]
+  sessions      Session[]
+  comparisons   Comparison[]
+}
+
+enum UserRole {
+  FREE
+  VIP
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Make {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  country   String?
+  founded   Int?
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  models    CarModel[]
+}
+
+model CarModel {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String
+  makeId    String
+  bodyType  String?
+  category  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  make      Make     @relation(fields: [makeId], references: [id], onDelete: Cascade)
+  years     CarYear[]
+  images    CarImage[]
+  
+  @@unique([makeId, slug])
+}
+
+model CarYear {
+  id        String   @id @default(cuid())
+  year      Int
+  modelId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  model     CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  trims     CarTrim[]
+  
+  @@unique([modelId, year])
+}
+
+model CarTrim {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String
+  yearId           String
+  engine           String?
+  transmission     String?
+  drivetrain       String?
+  fuelType         String?
+  horsepower       Int?
+  torque           Int?
+  fuelEconomyCity  Int?
+  fuelEconomyHwy   Int?
+  acceleration     Float?
+  topSpeed         Int?
+  weight           Int?
+  length           Int?
+  width            Int?
+  height           Int?
+  wheelbase        Int?
+  seatingCapacity  Int?
+  cargoCapacity    Int?
+  msrp             Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  
+  year             CarYear @relation(fields: [yearId], references: [id], onDelete: Cascade)
+  priceEstimates   PriceEstimate[]
+  
+  @@unique([yearId, slug])
+}
+
+model CarImage {
+  id          String   @id @default(cuid())
+  modelId     String
+  url         String
+  thumbnailUrl String?
+  caption     String?
+  license     String?
+  author      String?
+  source      String   @default("wikimedia")
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  model       CarModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+}
+
+model PriceEstimate {
+  id           String   @id @default(cuid())
+  trimId       String
+  currency     String   @default("USD")
+  p10Price     Int      // 10th percentile (low estimate)
+  p50Price     Int      // 50th percentile (median)
+  p90Price     Int      // 90th percentile (high estimate)
+  mileageMin   Int?
+  mileageMax   Int?
+  condition    String?  // excellent, good, fair, poor
+  region       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  
+  trim         CarTrim  @relation(fields: [trimId], references: [id], onDelete: Cascade)
+  
+  @@unique([trimId, currency, condition])
+}
+
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  baseCurrency String @default("USD")
+  targetCurrency String
+  rate      Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([baseCurrency, targetCurrency])
+}
+
+model Comparison {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String?
+  carIds    String[] // Array of car trim IDs
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DataIngestionLog {
+  id        String   @id @default(cuid())
+  jobType   String   // makes, models, images, fx, prices
+  status    String   // success, error, running
+  message   String?
+  recordsProcessed Int?
+  createdAt DateTime @default(now())
+}
